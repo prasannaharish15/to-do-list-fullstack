@@ -5,6 +5,7 @@ import com.example.TodoApplication.repository.TaskRepo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import java.util.List;
 
@@ -14,31 +15,57 @@ public class TaskService {
     @Autowired
     private TaskRepo repo;
 
+    private String getUserEmail() {
+        return (String) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+    }
+
 
     //Get Task List
     public ResponseEntity<List<TaskModel>> getTask() {
+        String email=getUserEmail();
 
-        return ResponseEntity.status(HttpStatus.OK).body(repo.findAll());
+        return ResponseEntity.status(HttpStatus.OK).body(repo.findByUserEmail(email));
     }
 
     //Add Task to List
     public ResponseEntity<?> addTask(TaskModel taskModel){
+        taskModel.setUserEmail(getUserEmail());
         repo.save(taskModel);
         return ResponseEntity.status(HttpStatus.ACCEPTED).body("Successfully Added the Task");
     }
 
 
     public ResponseEntity<?> updateTask(TaskModel taskModel) {
-        repo.save(taskModel);
-        return ResponseEntity.status(HttpStatus.ACCEPTED).body("Successfully Updated the Product");
+        String email = getUserEmail();
+        TaskModel existingTask = repo.findById(taskModel.getId())
+                .orElseThrow(() -> new RuntimeException("Task not found"));
+
+        if (!existingTask.getUserEmail().equals(email)) {
+            return ResponseEntity.status(403).body("You are not authorized to update this task");
+        }
+
+        existingTask.setTitle(taskModel.getTitle());
+        existingTask.setDescription(taskModel.getDescription());
+        existingTask.setCategory(taskModel.getCategory());
+        existingTask.setDueDate(taskModel.getDueDate());
+        existingTask.setDueTime(taskModel.getDueTime());
+        existingTask.setCompleted(taskModel.isCompleted());
+
+        repo.save(existingTask);
+        return ResponseEntity.ok(existingTask);
     }
 
     public ResponseEntity<?> deleteTask(int id) {
-        if(repo.findById(id).orElse(null) != null){
-            repo.deleteById(id);
-            return ResponseEntity.status(HttpStatus.OK).body("Successfully Deleted The Task");
+        String email = getUserEmail();
+        TaskModel existingTask = repo.findById(id)
+                .orElseThrow(() -> new RuntimeException("Task not found"));
+
+        if (!existingTask.getUserEmail().equals(email)) {
+            return ResponseEntity.status(403).body("You are not authorized to delete this task");
         }
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Something went Wrong");
+
+        repo.delete(existingTask);
+        return ResponseEntity.ok("Task deleted successfully");
 
     }
 }
